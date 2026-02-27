@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Wallet, TrendingUp, TrendingDown, Trash2, History, CheckCircle2, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -12,18 +13,20 @@ import {
 } from "./ui/dialog";
 import { Badge } from "./ui/badge";
 import {
-  deleteAccount,
-  deposit,
-  withdraw,
-  getTransactions,
-  type Account,
-  type Transaction,
-} from "../lib/storage";
-import { Wallet, TrendingUp, TrendingDown, Trash2, History, CheckCircle2, XCircle } from "lucide-react";
+  useCloseAccountMutation,
+  useEnrollMoneyMutation,
+  useWithdrawMoneyMutation,
+  useGetTransactionOperationsQuery,
+  type TransactionOperation,
+} from "../lib/api/generatedApi";
 import { toast } from "sonner";
 
 interface AccountCardProps {
-  account: Account;
+  account: {
+    id: string;
+    name: string;
+    balance: number;
+  };
   onUpdate: () => void;
 }
 
@@ -33,9 +36,20 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-  const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [isDepositValid, setIsDepositValid] = useState<boolean | null>(null);
   const [isWithdrawValid, setIsWithdrawValid] = useState<boolean | null>(null);
+  const [enroll, { isLoading: isEnrollLoading }] = useEnrollMoneyMutation();
+  const [withdrawMoney, { isLoading: isWithdrawLoading }] = useWithdrawMoneyMutation();
+  const [closeAccount, { isLoading: isCloseLoading }] = useCloseAccountMutation();
+  const {
+    data: transactionsPage,
+    isLoading: isHistoryLoading,
+  } = useGetTransactionOperationsQuery(
+    { accountId: account.id, pageIndex: 0, pageSize: 50 },
+    { skip: !showHistory }
+  );
+
+  const transactions: TransactionOperation[] = transactionsPage?.content ?? [];
 
   const validateDepositAmount = (value: string) => {
     setDepositAmount(value);
@@ -68,12 +82,18 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
       return;
     }
 
-    deposit(account.id, amount);
-    toast.success(`Счет пополнен на ${amount.toFixed(2)} ₽`);
-    setDepositAmount("");
-    setIsDepositValid(null);
-    setShowDeposit(false);
-    onUpdate();
+    enroll({ enrollDto: { cardAccountId: account.id, sum: amount } })
+      .unwrap()
+      .then(() => {
+        toast.success(`Счет пополнен на ${amount.toFixed(2)} ₽`);
+        setDepositAmount("");
+        setIsDepositValid(null);
+        setShowDeposit(false);
+        onUpdate();
+      })
+      .catch(() => {
+        toast.error("Не удалось пополнить счет");
+      });
   };
 
   const handleWithdraw = () => {
@@ -83,15 +103,18 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
       return;
     }
 
-    if (withdraw(account.id, amount)) {
-      toast.success(`Со счета снято ${amount.toFixed(2)} ₽`);
-      setWithdrawAmount("");
-      setIsWithdrawValid(null);
-      setShowWithdraw(false);
-      onUpdate();
-    } else {
-      toast.error("Недостаточно средств на счете");
-    }
+    withdrawMoney({ withdrawDto: { cardAccountId: account.id, sum: amount } })
+      .unwrap()
+      .then(() => {
+        toast.success(`Со счета снято ${amount.toFixed(2)} ₽`);
+        setWithdrawAmount("");
+        setIsWithdrawValid(null);
+        setShowWithdraw(false);
+        onUpdate();
+      })
+      .catch(() => {
+        toast.error("Недостаточно средств на счете или ошибка операции");
+      });
   };
 
   const handleDelete = () => {
@@ -101,39 +124,33 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
     }
 
     if (confirm(`Вы уверены, что хотите закрыть счет "${account.name}"?`)) {
-      deleteAccount(account.id);
-      toast.success("Счет успешно закрыт");
-      onUpdate();
+      closeAccount({ accountId: account.id })
+        .unwrap()
+        .then(() => {
+          toast.success("Счет успешно закрыт");
+          onUpdate();
+        })
+        .catch(() => {
+          toast.error("Не удалось закрыть счет");
+        });
     }
   };
 
-  const handleShowHistory = () => {
-    const txs = getTransactions(account.id);
-    setTransactions(txs);
-    setShowHistory(true);
-  };
-
-  const getTransactionIcon = (type: Transaction["type"]) => {
+  const getTransactionIcon = (type?: TransactionOperation["transactionType"]) => {
     switch (type) {
-      case "deposit":
-      case "loan_disbursement":
+      case "ENROLLMENT":
         return <TrendingUp className="h-4 w-4 text-primary" />;
-      case "withdrawal":
-      case "loan_payment":
+      case "WITHDRAWAL":
         return <TrendingDown className="h-4 w-4 text-destructive" />;
     }
   };
 
-  const getTransactionLabel = (type: Transaction["type"]) => {
+  const getTransactionLabel = (type?: TransactionOperation["transactionType"]) => {
     switch (type) {
-      case "deposit":
+      case "ENROLLMENT":
         return "Пополнение";
-      case "withdrawal":
+      case "WITHDRAWAL":
         return "Снятие";
-      case "loan_disbursement":
-        return "Кредит";
-      case "loan_payment":
-        return "Погашение";
     }
   };
 
@@ -150,6 +167,7 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
               variant="ghost"
               size="sm"
               onClick={handleDelete}
+                disabled={isCloseLoading}
               className="hover:text-destructive"
             >
               <Trash2 className="h-4 w-4" />
@@ -176,7 +194,7 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
               <TrendingDown className="h-4 w-4 mr-2" />
               Снять
             </Button>
-            <Button size="sm" variant="ghost" onClick={handleShowHistory}>
+            <Button size="sm" variant="ghost" onClick={() => setShowHistory(true)}>
               <History className="h-4 w-4 mr-2" />
               История
             </Button>
@@ -231,7 +249,7 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
             <Button
               onClick={handleDeposit}
               className="w-full h-12 text-lg"
-              disabled={isDepositValid !== true}
+              disabled={isDepositValid !== true || isEnrollLoading}
             >
               Пополнить
             </Button>
@@ -291,7 +309,7 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
             <Button
               onClick={handleWithdraw}
               className="w-full h-12 text-lg"
-              disabled={isWithdrawValid !== true}
+              disabled={isWithdrawValid !== true || isWithdrawLoading}
             >
               Снять
             </Button>
@@ -309,7 +327,11 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-2">
-            {transactions.length === 0 ? (
+            {isHistoryLoading ? (
+              <p className="text-center text-muted-foreground py-8">
+                Загрузка истории операций...
+              </p>
+            ) : transactions.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">
                 Нет операций по этому счету
               </p>
@@ -320,31 +342,31 @@ export function AccountCard({ account, onUpdate }: AccountCardProps) {
                   className="flex items-center justify-between p-3 border border-border rounded-lg"
                 >
                   <div className="flex items-center gap-3">
-                    {getTransactionIcon(transaction.type)}
+                    {getTransactionIcon(transaction.transactionType)}
                     <div>
-                      <p className="font-medium">{transaction.description}</p>
+                      <p className="font-medium">
+                        {getTransactionLabel(transaction.transactionType)}
+                      </p>
                       <p className="text-sm text-muted-foreground">
-                        {new Date(transaction.date).toLocaleString("ru-RU")}
+                        {transaction.dateTime
+                          ? new Date(transaction.dateTime).toLocaleString("ru-RU")
+                          : ""}
                       </p>
                     </div>
                   </div>
                   <div className="text-right">
                     <Badge variant="outline">
-                      {getTransactionLabel(transaction.type)}
+                      {getTransactionLabel(transaction.transactionType)}
                     </Badge>
                     <p
                       className={`font-bold ${
-                        transaction.type === "deposit" ||
-                        transaction.type === "loan_disbursement"
+                        transaction.transactionType === "ENROLLMENT"
                           ? "text-primary"
                           : "text-destructive"
                       }`}
                     >
-                      {transaction.type === "deposit" ||
-                      transaction.type === "loan_disbursement"
-                        ? "+"
-                        : "-"}
-                      {transaction.amount.toFixed(2)} ₽
+                      {transaction.transactionType === "ENROLLMENT" ? "+" : "-"}
+                      {(transaction.money ?? 0).toFixed(2)} ₽
                     </p>
                   </div>
                 </div>

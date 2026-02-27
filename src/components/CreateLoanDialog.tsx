@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useMemo, useState, useEffect } from "react";
+import { HandCoins, CheckCircle2, XCircle, Loader2 } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -20,19 +21,30 @@ import {
 import { Badge } from "./ui/badge";
 import { Skeleton } from "./ui/skeleton";
 import {
-  createLoan,
-  fetchLoanProducts,
-  type Account,
-  type LoanProduct,
-} from "../lib/storage";
-import { HandCoins, CheckCircle2, XCircle, Loader2 } from "lucide-react";
+  useGetAllCreditRulesQuery,
+  useCreateCreditMutation,
+  type CreditRule,
+} from "../lib/api/generatedApi";
 import { toast } from "sonner";
 
 interface CreateLoanDialogProps {
   userId: string;
-  accounts: Account[];
+  accounts: {
+    id: string;
+    name: string;
+    balance: number;
+  }[];
   onLoanCreated: () => void;
 }
+
+type LoanProduct = {
+  id: string;
+  name: string;
+  interestRate: number;
+  minAmount: number;
+  maxAmount: number;
+  description: string;
+};
 
 export function CreateLoanDialog({
   userId,
@@ -43,31 +55,30 @@ export function CreateLoanDialog({
   const [accountId, setAccountId] = useState("");
   const [amount, setAmount] = useState("");
   const [selectedProduct, setSelectedProduct] = useState<LoanProduct | null>(null);
-  const [loanProducts, setLoanProducts] = useState<LoanProduct[]>([]);
-  const [loading, setLoading] = useState(false);
   const [isAmountValid, setIsAmountValid] = useState<boolean | null>(null);
-
-  useEffect(() => {
-    if (open) {
-      loadLoanProducts();
-    }
-  }, [open]);
-
+  const { data: creditRules, isLoading: isRulesLoading } = useGetAllCreditRulesQuery(
+    undefined,
+    { skip: !open }
+  );
+  const [createCredit, { isLoading: isCreating }] = useCreateCreditMutation();
   useEffect(() => {
     validateAmount();
   }, [amount, selectedProduct]);
 
-  const loadLoanProducts = async () => {
-    setLoading(true);
-    try {
-      const products = await fetchLoanProducts();
-      setLoanProducts(products);
-    } catch (error) {
-      toast.error("Ошибка загрузки кредитных продуктов");
-    } finally {
-      setLoading(false);
-    }
-  };
+  //TODO: add real data from backend
+  const loanProducts: LoanProduct[] = useMemo(
+    () =>
+      (creditRules ?? []).map((rule: CreditRule) => ({
+        id: rule.id ?? "",
+        name: rule.ruleName ?? "Кредит",
+        interestRate: rule.percentage ?? 0,
+        // временные значения до появления реальных ограничений на бэкенде
+        minAmount: 10000,
+        maxAmount: 5000000,
+        description: "Кредитный продукт по правилу " + (rule.ruleName ?? ""),
+      })),
+    [creditRules]
+  );
 
   const validateAmount = () => {
     if (!amount || !selectedProduct) {
@@ -92,7 +103,7 @@ export function CreateLoanDialog({
     setSelectedProduct(product || null);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!accountId) {
@@ -121,20 +132,26 @@ export function CreateLoanDialog({
       return;
     }
 
-    createLoan(
-      userId,
-      accountId,
-      loanAmount,
-      selectedProduct.interestRate,
-      selectedProduct.name
-    );
-    toast.success("Кредит успешно оформлен");
-    setAmount("");
-    setAccountId("");
-    setSelectedProduct(null);
-    setIsAmountValid(null);
-    setOpen(false);
-    onLoanCreated();
+    try {
+      await createCredit({
+        creditCreateModelDto: {
+          userId,
+          cardAccount: accountId,
+          totalDebt: loanAmount,
+          creditRuleId: selectedProduct.id,
+        },
+      }).unwrap();
+
+      toast.success("Кредит успешно оформлен");
+      setAmount("");
+      setAccountId("");
+      setSelectedProduct(null);
+      setIsAmountValid(null);
+      setOpen(false);
+      onLoanCreated();
+    } catch {
+      toast.error("Не удалось оформить кредит");
+    }
   };
 
   return (
@@ -157,7 +174,7 @@ export function CreateLoanDialog({
           {/* Loan Products Selection */}
           <div className="space-y-3">
             <Label className="text-base">Кредитный продукт</Label>
-            {loading ? (
+            {isRulesLoading ? (
               <div className="space-y-3">
                 {[1, 2, 3].map((i) => (
                   <Skeleton key={i} className="h-24 w-full" />
@@ -299,10 +316,11 @@ export function CreateLoanDialog({
               accounts.length === 0 ||
               !selectedProduct ||
               !isAmountValid ||
-              loading
+              isRulesLoading ||
+              isCreating
             }
           >
-            {loading ? (
+            {isRulesLoading || isCreating ? (
               <>
                 <Loader2 className="h-5 w-5 mr-2 animate-spin" />
                 Загрузка...

@@ -1,44 +1,99 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router";
+import { Wallet, CreditCard } from "lucide-react";
 import { Header } from "../components/Header";
 import { AccountCard } from "../components/AccountCard";
 import { LoanCard } from "../components/LoanCard";
 import { CreateAccountDialog } from "../components/CreateAccountDialog";
 import { CreateLoanDialog } from "../components/CreateLoanDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+type Account = {
+  id: string;
+  userId: string;
+  name: string;
+  balance: number;
+  createdAt: string;
+};
+
+type Loan = {
+  id: string;
+  userId: string;
+  accountId: string;
+  amount: number;
+  remaining: number;
+  interestRate: number;
+  productName: string;
+  createdAt: string;
+};
 import {
-  getCurrentUser,
-  getAccounts,
-  getLoans,
-  type Account,
-  type Loan,
-} from "../lib/storage";
-import { Wallet, CreditCard } from "lucide-react";
+  useGetUserQuery,
+  useGetUserCardAccountsQuery,
+  useGetByUserIdQuery,
+} from "../lib/api/generatedApi";
 
 export function Dashboard() {
   const navigate = useNavigate();
-  const [user, setUser] = useState(getCurrentUser());
-  const [accounts, setAccounts] = useState<Account[]>([]);
-  const [loans, setLoans] = useState<Loan[]>([]);
+  const { data: user, isLoading: isUserLoading } = useGetUserQuery();
+  const userId = user?.id;
+  const {
+    data: accountsPage,
+    isLoading: isAccountsLoading,
+    refetch: refetchAccounts,
+  } = useGetUserCardAccountsQuery(
+    { userId: userId ?? "", pageIndex: 0, pageSize: 50 },
+    { skip: !userId }
+  );
+  const {
+    data: credits,
+    isLoading: isCreditsLoading,
+    refetch: refetchCredits,
+  } = useGetByUserIdQuery(
+    { userId: userId ?? "" },
+    { skip: !userId }
+  );
 
   useEffect(() => {
-    if (!user) {
+    if (!isUserLoading && !user) {
       navigate("/");
       return;
     }
-    loadData();
-  }, [user, navigate]);
+  }, [user, isUserLoading, navigate]);
 
-  const loadData = () => {
-    if (user) {
-      setAccounts(getAccounts(user.id));
-      setLoans(getLoans(user.id));
-    }
+  const accounts: Account[] = useMemo(
+    () =>
+      accountsPage?.content?.map((acc) => ({
+        id: acc.id ?? "",
+        userId: acc.userId ?? userId ?? "",
+        name: `Счет ${acc.id?.slice(-4) ?? ""}`,
+        balance: acc.money ?? 0,
+        createdAt: "",
+      })) ?? [],
+    [accountsPage, userId]
+  );
+
+  const handleAccountsUpdate = () => {
+    void refetchAccounts();
   };
 
-  if (!user) {
+  const handleLoansUpdate = () => {
+    void refetchCredits();
+  };
+
+  if (isUserLoading || isAccountsLoading || isCreditsLoading) {
     return null;
   }
+
+  const loans: Loan[] =
+    credits?.map((credit) => ({
+      id: credit.id ?? "",
+      userId: credit.userId ?? userId ?? "",
+      accountId: credit.cardAccount ?? "",
+      amount: credit.totalDebt ?? 0,
+      remaining: credit.debt ?? 0,
+      interestRate: credit.creditRule?.percentage ?? 0,
+      productName: credit.creditRule?.ruleName ?? "Кредит",
+      createdAt: credit.creditRule?.openingDate ?? "",
+    })) ?? [];
 
   const totalBalance = accounts.reduce((sum, acc) => sum + acc.balance, 0);
   const totalLoans = loans.reduce((sum, loan) => sum + loan.remaining, 0);
@@ -90,7 +145,12 @@ export function Dashboard() {
           <TabsContent value="accounts" className="space-y-4">
             <div className="flex justify-between items-center">
               <h2>Мои счета</h2>
-              <CreateAccountDialog userId={user.id} onAccountCreated={loadData} />
+              {userId && (
+                <CreateAccountDialog
+                  userId={userId}
+                  onAccountCreated={handleAccountsUpdate}
+                />
+              )}
             </div>
 
             {accounts.length === 0 ? (
@@ -107,7 +167,7 @@ export function Dashboard() {
                   <AccountCard
                     key={account.id}
                     account={account}
-                    onUpdate={loadData}
+                    onUpdate={handleAccountsUpdate}
                   />
                 ))}
               </div>
@@ -118,9 +178,9 @@ export function Dashboard() {
             <div className="flex justify-between items-center">
               <h2>Мои кредиты</h2>
               <CreateLoanDialog
-                userId={user.id}
+                userId={userId ?? ""}
                 accounts={accounts}
-                onLoanCreated={loadData}
+                onLoanCreated={handleLoansUpdate}
               />
             </div>
 
@@ -139,7 +199,7 @@ export function Dashboard() {
                     key={loan.id}
                     loan={loan}
                     accounts={accounts}
-                    onUpdate={loadData}
+                    onUpdate={handleLoansUpdate}
                   />
                 ))}
               </div>

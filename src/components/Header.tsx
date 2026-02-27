@@ -1,15 +1,25 @@
 import { useNavigate } from "react-router";
 import { Button } from "./ui/button";
 import { LogOut } from "lucide-react";
-import { getCurrentUser, logout } from "../lib/storage";
 import { BrandLogo } from "./BrandLogo";
+import { useGetUserQuery, useRevokeMutation } from "../lib/api/generatedApi";
+import { clearTokens, getRefreshToken } from "../lib/auth/tokenStorage";
 
 export function Header() {
   const navigate = useNavigate();
-  const user = getCurrentUser();
+  const { data: user } = useGetUserQuery();
+  const [revoke] = useRevokeMutation();
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    const refreshToken = getRefreshToken();
+    if (refreshToken) {
+      try {
+        await revoke({ tokenRefreshModelDto: { value: refreshToken } }).unwrap();
+      } catch {
+        // игнорируем ошибку отзыва токена при логауте
+      }
+    }
+    clearTokens();
     navigate("/");
   };
 

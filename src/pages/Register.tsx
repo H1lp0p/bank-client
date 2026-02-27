@@ -4,17 +4,20 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import { createUser, findUserByEmail, setCurrentUser } from "../lib/storage";
 import { BrandLogo } from "../components/BrandLogo";
 import { toast } from "sonner";
+import { useRegisterMutation } from "../lib/api/generatedApi";
+import { setTokens } from "../lib/auth/tokenStorage";
 
 export function Register() {
   const navigate = useNavigate();
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [register, { isLoading }] = useRegisterMutation();
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (password !== confirmPassword) {
@@ -27,34 +30,51 @@ export function Register() {
       return;
     }
 
-    const existingUser = findUserByEmail(email);
-    if (existingUser) {
-      toast.error("Пользователь с такой почтой уже существует");
-      return;
-    }
+    try {
+      const jwt = await register({
+        registerModelDto: {
+          name,
+          email,
+          password,
+        },
+      }).unwrap();
 
-    const newUser = createUser(email, password);
-    setCurrentUser(newUser);
-    toast.success("Регистрация прошла успешно");
-    navigate("/dashboard");
+      setTokens(jwt);
+      toast.success("Регистрация прошла успешно");
+      navigate("/dashboard");
+    } catch (error) {
+      toast.error("Не удалось завершить регистрацию");
+    }
   };
 
   return (
     <div className="dark min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-primary/20 via-background to-background">
       <Card className="w-full max-w-md border-2 shadow-2xl">
-        <CardHeader className="space-y-6 text-center">
+        <CardHeader className="space-y-4 text-center">
           <div className="flex justify-center">
             <BrandLogo size="xl" />
           </div>
           <div>
-            <CardTitle className="text-3xl mb-2">Регистрация</CardTitle>
+            <CardTitle className="text-3xl mb-1">Регистрация</CardTitle>
             <CardDescription className="text-base">
               Создайте новый аккаунт для доступа к банковским услугам
             </CardDescription>
           </div>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleRegister} className="space-y-6">
+          <form onSubmit={handleRegister} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="name" className="text-base">Имя</Label>
+              <Input
+                id="name"
+                type="text"
+                placeholder="Иван Иванов"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                required
+                className="bg-input h-12 text-base"
+              />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="email" className="text-base">Электронная почта</Label>
               <Input
@@ -91,7 +111,7 @@ export function Register() {
                 className="bg-input h-12 text-base"
               />
             </div>
-            <Button type="submit" className="w-full h-12 text-lg">
+            <Button type="submit" className="w-full h-12 text-lg" disabled={isLoading}>
               Зарегистрироваться
             </Button>
             <div className="text-center pt-2">

@@ -4,24 +4,31 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
-import { findUserByEmail, setCurrentUser } from "../lib/storage";
 import { BrandLogo } from "../components/BrandLogo";
 import { toast } from "sonner";
+import { useLoginMutation } from "../lib/api/generatedApi";
+import { setTokens } from "../lib/auth/tokenStorage";
 
 export function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [login, { isLoading }] = useLoginMutation();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    const user = findUserByEmail(email);
+    try {
+      const jwt = await login({
+        loginModelDto: {
+          email,
+          password,
+        },
+      }).unwrap();
 
-    if (user && user.password === password) {
-      setCurrentUser(user);
+      setTokens(jwt);
       toast.success("Вход выполнен успешно");
       navigate("/dashboard");
-    } else {
+    } catch (error) {
       toast.error("Неверная почта или пароль");
     }
   };
@@ -66,7 +73,7 @@ export function Login() {
                 className="bg-input h-12 text-base"
               />
             </div>
-            <Button type="submit" className="w-full h-12 text-lg">
+            <Button type="submit" className="w-full h-12 text-lg" disabled={isLoading}>
               Войти
             </Button>
             <div className="text-center pt-2">

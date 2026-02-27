@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CreditCard, CheckCircle2, XCircle } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -12,13 +13,25 @@ import {
   DialogTitle,
 } from "./ui/dialog";
 import { Progress } from "./ui/progress";
-import { payLoan, type Loan, type Account } from "../lib/storage";
-import { CreditCard, CheckCircle2, XCircle } from "lucide-react";
+import { useMakeEnrollmentMutation } from "../lib/api/generatedApi";
 import { toast } from "sonner";
 
 interface LoanCardProps {
-  loan: Loan;
-  accounts: Account[];
+  loan: {
+    id: string;
+    userId: string;
+    accountId: string;
+    amount: number;
+    remaining: number;
+    interestRate: number;
+    productName: string;
+    createdAt: string;
+  };
+  accounts: {
+    id: string;
+    name: string;
+    balance: number;
+  }[];
   onUpdate: () => void;
 }
 
@@ -26,6 +39,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [showPayment, setShowPayment] = useState(false);
   const [isAmountValid, setIsAmountValid] = useState<boolean | null>(null);
+  const [makeEnrollment, { isLoading: isPaying }] = useMakeEnrollmentMutation();
 
   const account = accounts.find((acc) => acc.id === loan.accountId);
   const progress = ((loan.amount - loan.remaining) / loan.amount) * 100;
@@ -48,7 +62,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
     }
   };
 
-  const handlePayment = () => {
+  const handlePayment = async () => {
     const amount = parseFloat(paymentAmount);
     if (isNaN(amount) || amount <= 0) {
       toast.error("Введите корректную сумму");
@@ -65,12 +79,20 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
       return;
     }
 
-    payLoan(loan.id, amount);
-    toast.success(`Кредит погашен на ${amount.toFixed(2)} ₽`);
-    setPaymentAmount("");
-    setIsAmountValid(null);
-    setShowPayment(false);
-    onUpdate();
+    try {
+      await makeEnrollment({
+        cardAccountId: loan.accountId,
+        money: amount,
+      }).unwrap();
+
+      toast.success(`Кредит погашен на ${amount.toFixed(2)} ₽`);
+      setPaymentAmount("");
+      setIsAmountValid(null);
+      setShowPayment(false);
+      onUpdate();
+    } catch {
+      toast.error("Не удалось погасить кредит");
+    }
   };
 
   return (
@@ -195,7 +217,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
             <Button
               onClick={handlePayment}
               className="w-full h-12 text-lg"
-              disabled={isAmountValid !== true}
+              disabled={isAmountValid !== true || isPaying}
             >
               Погасить
             </Button>

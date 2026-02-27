@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PlusCircle } from "lucide-react";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
@@ -10,9 +11,8 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "./ui/dialog";
-import { createAccount } from "../lib/storage";
-import { PlusCircle } from "lucide-react";
 import { toast } from "sonner";
+import { useOpenAccountMutation } from "../lib/api/generatedApi";
 
 interface CreateAccountDialogProps {
   userId: string;
@@ -25,19 +25,24 @@ export function CreateAccountDialog({
 }: CreateAccountDialogProps) {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
+  const [openAccount, { isLoading }] = useOpenAccountMutation();
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       toast.error("Введите название счета");
       return;
     }
 
-    createAccount(userId, name);
-    toast.success("Счет успешно создан");
-    setName("");
-    setOpen(false);
-    onAccountCreated();
+    try {
+      await openAccount({ userId }).unwrap();
+      toast.success("Счет успешно создан");
+      setName("");
+      setOpen(false);
+      onAccountCreated();
+    } catch {
+      toast.error("Не удалось создать счет");
+    }
   };
 
   return (
@@ -66,7 +71,7 @@ export function CreateAccountDialog({
               className="bg-input"
             />
           </div>
-          <Button type="submit" className="w-full">
+          <Button type="submit" className="w-full" disabled={isLoading}>
             Создать счет
           </Button>
         </form>
