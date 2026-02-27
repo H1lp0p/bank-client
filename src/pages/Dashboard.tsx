@@ -1,0 +1,152 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
+import { Header } from "../components/Header";
+import { AccountCard } from "../components/AccountCard";
+import { LoanCard } from "../components/LoanCard";
+import { CreateAccountDialog } from "../components/CreateAccountDialog";
+import { CreateLoanDialog } from "../components/CreateLoanDialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import {
+  getCurrentUser,
+  getAccounts,
+  getLoans,
+  type Account,
+  type Loan,
+} from "../lib/storage";
+import { Wallet, CreditCard } from "lucide-react";
+
+export function Dashboard() {
+  const navigate = useNavigate();
+  const [user, setUser] = useState(getCurrentUser());
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [loans, setLoans] = useState<Loan[]>([]);
+
+  useEffect(() => {
+    if (!user) {
+      navigate("/");
+      return;
+    }
+    loadData();
+  }, [user, navigate]);
+
+  const loadData = () => {
+    if (user) {
+      setAccounts(getAccounts(user.id));
+      setLoans(getLoans(user.id));
+    }
+  };
+
+  if (!user) {
+    return null;
+  }
+
+  const totalBalance = accounts.reduce((sum, acc) => sum + acc.balance, 0);
+  const totalLoans = loans.reduce((sum, loan) => sum + loan.remaining, 0);
+
+  return (
+    <div className="dark min-h-screen bg-background">
+      <Header />
+      <main className="container mx-auto px-4 py-8 max-w-7xl">
+        <div className="mb-10">
+          <h1 className="text-5xl mb-3 font-bold tracking-tight text-primary">Личный кабинет</h1>
+          <p className="text-lg text-muted-foreground">
+            Управляйте своими счетами и кредитами
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-10">
+          <div className="bg-gradient-to-br from-primary/20 to-primary/5 border-2 border-primary/30 rounded-xl p-8 shadow-lg">
+            <div className="flex items-center gap-3 text-primary mb-3">
+              <Wallet className="h-6 w-6" />
+              <h3 className="text-xl">Общий баланс</h3>
+            </div>
+            <p className="text-5xl font-bold mb-2 font-mono text-primary">{totalBalance.toFixed(2)} ₽</p>
+            <p className="text-base text-muted-foreground">
+              На {accounts.length} {accounts.length === 1 ? "счете" : "счетах"}
+            </p>
+          </div>
+
+          <div className="bg-gradient-to-br from-destructive/20 to-destructive/5 border-2 border-destructive/30 rounded-xl p-8 shadow-lg">
+            <div className="flex items-center gap-3 text-destructive mb-3">
+              <CreditCard className="h-6 w-6" />
+              <h3 className="text-xl">Задолженность</h3>
+            </div>
+            <p className="text-5xl font-bold mb-2 font-mono text-destructive">{totalLoans.toFixed(2)} ₽</p>
+            <p className="text-base text-muted-foreground">
+              По {loans.filter((l) => l.remaining > 0).length}{" "}
+              {loans.filter((l) => l.remaining > 0).length === 1
+                ? "кредиту"
+                : "кредитам"}
+            </p>
+          </div>
+        </div>
+
+        <Tabs defaultValue="accounts" className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="accounts">Счета</TabsTrigger>
+            <TabsTrigger value="loans">Кредиты</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="accounts" className="space-y-4">
+            <div className="flex justify-between items-center">
+              <h2>Мои счета</h2>
+              <CreateAccountDialog userId={user.id} onAccountCreated={loadData} />
+            </div>
+
+            {accounts.length === 0 ? (
+              <div className="bg-card border border-border rounded-lg p-12 text-center">
+                <Wallet className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <h3 className="mb-2">У вас нет открытых счетов</h3>
+                <p className="text-muted-foreground mb-4">
+                  Создайте первый счет для начала работы с банком
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {accounts.map((account) => (
+                  <AccountCard
+                    key={account.id}
+                    account={account}
+                    onUpdate={loadData}
+                  />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="loans" className="space-y-4">
+            <div className="flex justify-between items-center">
+              <h2>Мои кредиты</h2>
+              <CreateLoanDialog
+                userId={user.id}
+                accounts={accounts}
+                onLoanCreated={loadData}
+              />
+            </div>
+
+            {loans.length === 0 ? (
+              <div className="bg-card border border-border rounded-lg p-12 text-center">
+                <CreditCard className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <h3 className="mb-2">У вас нет кредитов</h3>
+                <p className="text-muted-foreground mb-4">
+                  Оформите кредит для получения дополнительных средств
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {loans.map((loan) => (
+                  <LoanCard
+                    key={loan.id}
+                    loan={loan}
+                    accounts={accounts}
+                    onUpdate={loadData}
+                  />
+                ))}
+              </div>
+            )}
+          </TabsContent>
+        </Tabs>
+      </main>
+    </div>
+  );
+}
