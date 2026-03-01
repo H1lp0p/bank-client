@@ -531,8 +531,10 @@ export type Credit = {
   id?: string;
   userId?: string;
   cardAccount?: string;
-  debt?: number;
-  totalDebt?: number;
+  lastInterestUpdate?: string;
+  currentDebtSum?: any;
+  initialDebt?: number;
+  interestDebtSum?: any;
   creditRule?: CreditRule;
 };
 export type CreditCreateModelDto = {

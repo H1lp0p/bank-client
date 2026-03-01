@@ -15,6 +15,13 @@ export const getRefreshToken = (): string | null => {
 
 export const setTokens = (jwt: JwtModelDto): void => {
   if (typeof window === "undefined") return;
+  
+  // console.log(`local_access:\t${localStorage.getItem(ACCESS_TOKEN_KEY)}`)
+  // console.log(`local_refresh:\t${localStorage.getItem(REFRESH_TOKEN_KEY)}`)
+
+  // console.log(`jwt_access:\t${jwt.accessToken}`)
+  // console.log(`jwt_refresh:\t${jwt.refreshToken}`)
+
   localStorage.setItem(ACCESS_TOKEN_KEY, jwt.accessToken);
   localStorage.setItem(REFRESH_TOKEN_KEY, jwt.refreshToken);
 };

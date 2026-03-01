@@ -15,18 +15,10 @@ import {
 import { Progress } from "./ui/progress";
 import { useMakeEnrollmentMutation } from "../lib/api/generatedApi";
 import { toast } from "sonner";
+import { type Loan } from "../lib/types/loan";
 
 interface LoanCardProps {
-  loan: {
-    id: string;
-    userId: string;
-    accountId: string;
-    amount: number;
-    remaining: number;
-    interestRate: number;
-    productName: string;
-    createdAt: string;
-  };
+  loan: Loan,
   accounts: {
     id: string;
     name: string;
@@ -42,8 +34,9 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
   const [makeEnrollment, { isLoading: isPaying }] = useMakeEnrollmentMutation();
 
   const account = accounts.find((acc) => acc.id === loan.accountId);
-  const progress = ((loan.amount - loan.remaining) / loan.amount) * 100;
-  const isPaid = loan.remaining === 0;
+  const isPaid = loan.currentDebt === 0 && loan.interestDebtSum === 0;
+
+  const payProgress = (loan.currentDebt / loan.initialDebt) * 100 
 
   const validatePaymentAmount = (value: string) => {
     setPaymentAmount(value);
@@ -53,7 +46,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
     } else if (
       isNaN(num) ||
       num <= 0 ||
-      num > loan.remaining ||
+      num > loan.currentDebt ||
       (account && num > account.balance)
     ) {
       setIsAmountValid(false);
@@ -69,7 +62,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
       return;
     }
 
-    if (amount > loan.remaining) {
+    if (amount > loan.currentDebt + loan.interestDebtSum) {
       toast.error("Сумма погашения превышает остаток по кредиту");
       return;
     }
@@ -116,8 +109,8 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
               <span>{account?.name || "Неизвестный счет"}</span>
             </div>
             <div className="flex justify-between text-sm">
-              <span className="text-muted-foreground">Сумма кредита</span>
-              <span className="font-medium">{loan.amount.toFixed(2)} ₽</span>
+              <span className="text-muted-foreground">К выплате за этот месяц</span>
+              <span className="font-medium">{loan.percentDebt.toFixed(2)} ₽</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Процентная ставка</span>
@@ -126,7 +119,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Остаток</span>
               <span className="font-bold text-destructive">
-                {loan.remaining.toFixed(2)} ₽
+                {loan.currentDebt.toFixed(2)} ₽
               </span>
             </div>
           </div>
@@ -134,9 +127,9 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
           <div className="space-y-2">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Прогресс погашения</span>
-              <span>{progress.toFixed(0)}%</span>
+              <span>{payProgress.toFixed(0)}%</span>
             </div>
-            <Progress value={progress} />
+            <Progress value={payProgress} />
           </div>
 
           {!isPaid && (
@@ -198,7 +191,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
               {isAmountValid === false && (
                 <p className="text-sm text-destructive flex items-center gap-1">
                   <XCircle className="h-4 w-4" />
-                  {parseFloat(paymentAmount) > loan.remaining
+                  {parseFloat(paymentAmount) > loan.currentDebt + loan.interestDebtSum
                     ? "Сумма превышает остаток по кредиту"
                     : account && parseFloat(paymentAmount) > account.balance
                     ? "Недостаточно средств на счете"
@@ -208,7 +201,7 @@ export function LoanCard({ loan, accounts, onUpdate }: LoanCardProps) {
             </div>
             <div className="space-y-1 text-sm font-mono">
               <p className="text-muted-foreground">
-                Остаток по кредиту: {loan.remaining.toFixed(2)} ₽
+                Остаток по кредиту: {loan.currentDebt.toFixed(2)} ₽
               </p>
               <p className="text-muted-foreground">
                 Доступно на счете: {account?.balance.toFixed(2) || 0} ₽

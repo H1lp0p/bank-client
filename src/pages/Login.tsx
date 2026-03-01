@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -6,14 +6,21 @@ import { Label } from "../components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
 import { BrandLogo } from "../components/BrandLogo";
 import { toast } from "sonner";
-import { useLoginMutation } from "../lib/api/generatedApi";
-import { setTokens } from "../lib/auth/tokenStorage";
+import { useGetUserQuery, useLoginMutation } from "../lib/api/generatedApi";
+import { getRefreshToken, setTokens } from "../lib/auth/tokenStorage";
 
 export function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [login, { isLoading }] = useLoginMutation();
+  const {data: user} = useGetUserQuery();
+
+  useEffect(() => {
+    if (user){
+      navigate('/dashboard')
+    }
+  }, [user])
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,7 +34,8 @@ export function Login() {
 
       setTokens(jwt);
       toast.success("Вход выполнен успешно");
-      navigate("/dashboard");
+      queueMicrotask(() => navigate("/dashboard"));
+      //navigate("/dashboard");
     } catch (error) {
       toast.error("Неверная почта или пароль");
     }

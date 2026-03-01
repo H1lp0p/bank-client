@@ -7,24 +7,17 @@ import { LoanCard } from "../components/LoanCard";
 import { CreateAccountDialog } from "../components/CreateAccountDialog";
 import { CreateLoanDialog } from "../components/CreateLoanDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { type Loan } from "../lib/types/loan";
+
 type Account = {
   id: string;
   userId: string;
   name: string;
   balance: number;
   createdAt: string;
+  deleted: boolean;
 };
 
-type Loan = {
-  id: string;
-  userId: string;
-  accountId: string;
-  amount: number;
-  remaining: number;
-  interestRate: number;
-  productName: string;
-  createdAt: string;
-};
 import {
   useGetUserQuery,
   useGetUserCardAccountsQuery,
@@ -33,7 +26,7 @@ import {
 
 export function Dashboard() {
   const navigate = useNavigate();
-  const { data: user, isLoading: isUserLoading } = useGetUserQuery();
+  const { data: user, isLoading: isUserLoading, isSuccess, isError, error} = useGetUserQuery();
   const userId = user?.id;
   const {
     data: accountsPage,
@@ -52,12 +45,17 @@ export function Dashboard() {
     { skip: !userId }
   );
 
+  console.log("-----------DASBOARD LOADED--------------")
+
   useEffect(() => {
-    if (!isUserLoading && !user) {
-      navigate("/");
-      return;
-    }
-  }, [user, isUserLoading, navigate]);
+    console.log(isUserLoading, isSuccess, isError);
+    console.log(error);
+    // if ((isSuccess || isError) && !user) {
+    //   console.log("WTF")
+    //   navigate("/");
+    //   return;
+    // }
+  }, [user, isSuccess, isError, error, isUserLoading, navigate]);
 
   const accounts: Account[] = useMemo(
     () =>
@@ -67,6 +65,7 @@ export function Dashboard() {
         name: `Счет ${acc.id?.slice(-4) ?? ""}`,
         balance: acc.money ?? 0,
         createdAt: "",
+        deleted: acc.deleted ?? false
       })) ?? [],
     [accountsPage, userId]
   );
@@ -88,19 +87,21 @@ export function Dashboard() {
       id: credit.id ?? "",
       userId: credit.userId ?? userId ?? "",
       accountId: credit.cardAccount ?? "",
-      amount: credit.totalDebt ?? 0,
-      remaining: credit.debt ?? 0,
+      percentDebt: credit.creditRule?.percentage ?? 0,
+      currentDebt: credit.currentDebtSum ?? 0,
+      initialDebt: credit.initialDebt ?? 0,
+      interestDebtSum: credit.interestDebtSum ?? 0,
       interestRate: credit.creditRule?.percentage ?? 0,
       productName: credit.creditRule?.ruleName ?? "Кредит",
       createdAt: credit.creditRule?.openingDate ?? "",
     })) ?? [];
 
   const totalBalance = accounts.reduce((sum, acc) => sum + acc.balance, 0);
-  const totalLoans = loans.reduce((sum, loan) => sum + loan.remaining, 0);
+  const totalLoans = loans.reduce((sum, loan) => sum + loan.currentDebt, 0);
 
   return (
     <div className="dark min-h-screen bg-background">
-      <Header />
+      <Header user={user!}/>
       <main className="container mx-auto px-4 py-8 max-w-7xl">
         <div className="mb-10">
           <h1 className="text-5xl mb-3 font-bold tracking-tight text-primary">Личный кабинет</h1>
@@ -128,8 +129,8 @@ export function Dashboard() {
             </div>
             <p className="text-5xl font-bold mb-2 font-mono text-destructive">{totalLoans.toFixed(2)} ₽</p>
             <p className="text-base text-muted-foreground">
-              По {loans.filter((l) => l.remaining > 0).length}{" "}
-              {loans.filter((l) => l.remaining > 0).length === 1
+              По {loans.filter((l) => l.currentDebt > 0).length}{" "}
+              {loans.filter((l) => l.currentDebt > 0).length === 1
                 ? "кредиту"
                 : "кредитам"}
             </p>
@@ -164,6 +165,7 @@ export function Dashboard() {
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {accounts.map((account) => (
+                  !account.deleted &&
                   <AccountCard
                     key={account.id}
                     account={account}

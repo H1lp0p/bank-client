@@ -18,17 +18,29 @@ import type {
 
 //TODO: add API_URL from other place (idk where)
 const MOCK_API_URL = "http://localhost:4010";
-const API_URL = "http://90.188.93.70:8080/api";
+const API_URL = "http://n8n.thallassianangel.su:8080/api";
+
+const AUTH_ENDPOINTS = [
+  'login',
+  'register',
+  'revoke',
+];
 
 const rawBaseQuery = fetchBaseQuery({
-  baseUrl: MOCK_API_URL,
-  prepareHeaders: (headers) => {
-    const token = getAccessToken();
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
+  baseUrl: API_URL,
+  prepareHeaders: (headers, {endpoint, arg}) => {
+    const url = typeof arg === "object" && arg?.url;
+    const isAuthRequest = AUTH_ENDPOINTS.includes(endpoint) ||
+      (typeof url === 'string' && url.includes('/auth/'));
+    console.log(`isAuthRequest ${isAuthRequest}, endpoint ${endpoint}`);
+    if (!isAuthRequest) {
+      const token = getAccessToken();
+      if (token) {
+        headers.set("Authorization", `Bearer ${token}`);
+      }
     }
     return headers;
-  },
+  }
 });
 
 const baseQueryWithReauth: BaseQueryFn<

@@ -869,10 +869,15 @@ components:
         cardAccount:
           type: string
           format: uuid
-        debt:
+        lastInterestUpdate:
+          type: string
+          format: date-time
+        currentDebtSum:
+          type: numder
+        initialDebt:
           type: number
-        totalDebt:
-          type: number
+        interestDebtSum:
+          type: numder
         creditRule:
           $ref: '#/components/schemas/CreditRule'
     CreditCreateModelDto:
